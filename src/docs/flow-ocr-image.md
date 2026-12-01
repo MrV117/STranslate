@@ -28,6 +28,9 @@
   - `IOcrPlugin`、`OcrRequest`、`OcrResult`、`OcrContent`、`BoxPoint`。
 
 ## 从入口到结果
+
+托盘的「管理托盘快捷功能」可添加文本识别、图片翻译、截图翻译和二维码。文本识别和截图翻译可按快捷项指定 OCR 服务实例。图片翻译可分别指定支持坐标的 OCR 服务实例和翻译服务实例。未指定时使用现有默认服务。显式指定的服务不可用时提示重新绑定。
+
 ### 主窗口截图翻译
 1. `MainWindowViewModel.ScreenshotTranslateAsync()` 获取当前可用 OCR 服务。
 2. 通过 `IScreenshot.GetScreenshotAsync()` 获取截图位图；主窗口可见且非置顶时会先折叠，避免截到自身。

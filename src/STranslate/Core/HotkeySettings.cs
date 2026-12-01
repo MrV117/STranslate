@@ -9,7 +9,14 @@ using System.Windows.Input;
 
 namespace STranslate.Core;
 
-public partial class HotkeySettings : ObservableObject, IDisposable
+public enum SelectionTranslationGesture
+{
+    Off,
+    CtrlSameC,
+    DoubleCtrl
+}
+
+public partial class HotkeySettings : ObservableObject, IJsonOnDeserialized, IDisposable
 {
     private AppStorage<HotkeySettings> Storage { get; set; } = null!;
     private MainWindowViewModel MainWindowViewModel { get; set; } = null!;
@@ -24,7 +31,10 @@ public partial class HotkeySettings : ObservableObject, IDisposable
     private bool _globalHotkeysRegistered;
     private int _hotkeyRegistrationGeneration;
 
-    [ObservableProperty] public partial bool CrosswordTranslateByCtrlSameC { get; set; } = false;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CrosswordTranslateByCtrlSameC { get; set; }
+
+    [ObservableProperty] public partial SelectionTranslationGesture SelectionGesture { get; set; }
 
     [ObservableProperty] public partial Key IncrementalTranslateKey { get; set; } = Key.None;
 
@@ -159,9 +169,9 @@ public partial class HotkeySettings : ObservableObject, IDisposable
                 ApplyIncrementalTranslate();
                 Save();
             }
-            else if (e.PropertyName == nameof(CrosswordTranslateByCtrlSameC))
+            else if (e.PropertyName == nameof(SelectionGesture))
             {
-                ApplyCtrlCc();
+                ApplySelectionGesture();
                 Save();
             }
         };
@@ -183,6 +193,14 @@ public partial class HotkeySettings : ObservableObject, IDisposable
     }
 
     public void Save() => Storage?.Save();
+
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if (CrosswordTranslateByCtrlSameC && SelectionGesture == SelectionTranslationGesture.Off)
+            SelectionGesture = SelectionTranslationGesture.CtrlSameC;
+
+        CrosswordTranslateByCtrlSameC = false;
+    }
 
     public void Initialize()
     {
@@ -232,7 +250,8 @@ public partial class HotkeySettings : ObservableObject, IDisposable
         MainWindowViewModel = Ioc.Default.GetRequiredService<MainWindowViewModel>();
         _fullscreenMonitor = new ForegroundFullscreenMonitor(OnForegroundFullscreenChanged);
 
-        ApplyCtrlCc(isInitial: true);
+        CtrlSameCHelper.OnCtrlSameC += MainWindowViewModel.CrosswordTranslateByCtrlSameCHandler;
+        ApplySelectionGesture();
         ApplyIncrementalTranslate();
         ApplyGlobalHotkeyRegistrationPolicy();
         UpdateTrayIconWithPriority();
@@ -242,7 +261,7 @@ public partial class HotkeySettings : ObservableObject, IDisposable
     {
         if (IncrementalTranslateKey == Key.None)
         {
-            HotkeyMapper.StopGlobalKeyboardMonitoring();
+            HotkeyMapper.ClearHoldKey();
         }
         else
         {
@@ -250,20 +269,29 @@ public partial class HotkeySettings : ObservableObject, IDisposable
                 IncrementalTranslateKey,
                 MainWindowViewModel.OnIncKeyPressed,
                 MainWindowViewModel.OnIncKeyReleased);
-            HotkeyMapper.StartGlobalKeyboardMonitoring();
         }
+        UpdateKeyboardMonitoring();
     }
 
-    private void ApplyCtrlCc(bool isInitial = false)
+    private void ApplySelectionGesture()
     {
-        if (isInitial)
-            CtrlSameCHelper.OnCtrlSameC +=
-                MainWindowViewModel.CrosswordTranslateByCtrlSameCHandler;
-
-        if (CrosswordTranslateByCtrlSameC)
+        if (SelectionGesture == SelectionTranslationGesture.CtrlSameC)
             CtrlSameCHelper.Start();
         else
             CtrlSameCHelper.Stop();
+
+        HotkeyMapper.SetDoubleCtrlAction(SelectionGesture == SelectionTranslationGesture.DoubleCtrl
+            ? MainWindowViewModel.CrosswordTranslateByDoubleCtrlHandler
+            : null);
+        UpdateKeyboardMonitoring();
+    }
+
+    private void UpdateKeyboardMonitoring()
+    {
+        if (IncrementalTranslateKey != Key.None || SelectionGesture == SelectionTranslationGesture.DoubleCtrl)
+            HotkeyMapper.StartGlobalKeyboardMonitoring();
+        else
+            HotkeyMapper.StopGlobalKeyboardMonitoring();
     }
 
     public void ApplyGlobalHotkeys()
@@ -562,6 +590,13 @@ public partial class HotkeySettings : ObservableObject, IDisposable
     {
         _hotkeyRegistrationGeneration++;
         _fullscreenMonitor?.Dispose();
+        if (MainWindowViewModel != null)
+        {
+            CtrlSameCHelper.OnCtrlSameC -= MainWindowViewModel.CrosswordTranslateByCtrlSameCHandler;
+            CtrlSameCHelper.Stop();
+            HotkeyMapper.SetDoubleCtrlAction(null);
+            HotkeyMapper.StopGlobalKeyboardMonitoring();
+        }
     }
 
     /// <summary>

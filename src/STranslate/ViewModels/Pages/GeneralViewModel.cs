@@ -16,12 +16,14 @@ public partial class GeneralViewModel : SearchViewModelBase
         Settings settings,
         DataProvider dataProvider,
         Internationalization i18n,
-        TextPreprocessingService textPreprocessingService) : base(i18n, "General_")
+        TextPreprocessingService textPreprocessingService,
+        MainWindowViewModel mainWindowViewModel) : base(i18n, "General_")
     {
         Settings = settings;
         DataProvider = dataProvider;
         Languages = i18n.LoadAvailableLanguages();
         _textPreprocessingService = textPreprocessingService;
+        _mainWindowViewModel = mainWindowViewModel;
         _i18n = i18n;
         _preprocessingLanguageChanged = () => OnPropertyChanged(nameof(TextPreprocessingStatus));
         _i18n.OnLanguageChanged += _preprocessingLanguageChanged;
@@ -36,6 +38,7 @@ public partial class GeneralViewModel : SearchViewModelBase
     private bool _isSyncingMainHeaderActions;
     private bool _isMainHeaderSyncPending;
     private readonly TextPreprocessingService _textPreprocessingService;
+    private readonly MainWindowViewModel _mainWindowViewModel;
     private readonly Internationalization _i18n;
     private readonly Action _preprocessingLanguageChanged;
 
@@ -52,6 +55,12 @@ public partial class GeneralViewModel : SearchViewModelBase
         using var draft = new TextPreprocessingEditViewModel(Settings, _textPreprocessingService, _i18n.GetTranslation);
         await new Controls.TextPreprocessingDialog(draft).ShowAsync(owner);
     }
+
+    [RelayCommand]
+    private Task EditTrayShortcutsAsync(FrameworkElement element)
+        => Window.GetWindow(element) is { } owner
+            ? _mainWindowViewModel.EditTrayShortcutsAsync(owner)
+            : Task.CompletedTask;
 
     public ObservableCollection<string> VisibleHeaderActions { get; } = [];
 

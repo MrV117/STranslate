@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:cnvt="clr-namespace:STranslate.Converters"
     xmlns:control="clr-namespace:STranslate.Controls"
+    xmlns:core="clr-namespace:STranslate.Core"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
     xmlns:ikw="http://schemas.inkore.net/lib/ui/wpf"
@@ -133,15 +134,19 @@
                             WindowTitle="{DynamicResource Hotkey_CrosswordTranslate}" />
                     </ui:SettingsCard>
 
-                    <ui:SettingsCard Description="{DynamicResource Hotkey_CrosswordTranslateByCtrlSameCDescription}" Header="Ctrl+C+C">
+                    <ui:SettingsCard Description="{DynamicResource Hotkey_SelectionGestureDescription}" Header="{DynamicResource Hotkey_SelectionGesture}">
                         <ui:SettingsCard.HeaderIcon>
                             <ui:FontIcon Icon="{x:Static ui:FluentSystemIcons.CopySelect_20_Regular}" />
                         </ui:SettingsCard.HeaderIcon>
-                        <ui:ToggleSwitch
+                        <ComboBox
                             Margin="0,0,8,0"
-                            IsOn="{Binding HotkeySettings.CrosswordTranslateByCtrlSameC}"
-                            OffContent="{DynamicResource Off}"
-                            OnContent="{DynamicResource On}" />
+                            MinWidth="160"
+                            SelectedValue="{Binding HotkeySettings.SelectionGesture, Mode=TwoWay}"
+                            SelectedValuePath="Tag">
+                            <ComboBoxItem Content="{DynamicResource Off}" Tag="{x:Static core:SelectionTranslationGesture.Off}" />
+                            <ComboBoxItem Content="Ctrl+C+C" Tag="{x:Static core:SelectionTranslationGesture.CtrlSameC}" />
+                            <ComboBoxItem Content="{DynamicResource SelectionGestureDoubleCtrl}" Tag="{x:Static core:SelectionTranslationGesture.DoubleCtrl}" />
+                        </ComboBox>
                     </ui:SettingsCard>
 
                     <ui:SettingsCard Description="{DynamicResource Hotkey_ReplaceTranslateDescription}" Header="{DynamicResource Hotkey_ReplaceTranslate}">

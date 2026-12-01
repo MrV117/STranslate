@@ -8,7 +8,7 @@
 
 ## 关键入口
 - `STranslate/Core/HotkeySettings.cs`
-  - `LazyInitialize()`：启动时应用 Ctrl+CC、增量翻译键、全局热键注册。
+  - `LazyInitialize()`：启动时应用划词翻译手势、增量翻译键、全局热键注册。
   - `HandleGlobalLogic()`：热键到命令的映射中心。
 - `STranslate/Helpers/HotkeyMapper.cs`
   - `SetHotkey()`：NHotkey/ChefKeys 注册。
@@ -17,6 +17,8 @@
   - `IsReservedGlobalHotkey()`：阻止把系统复制热键注册为全局热键。
 - `STranslate/Helpers/CtrlSameCHelper.cs`
   - 监听 Ctrl+C 双击（500ms 窗口）。
+- `STranslate/Helpers/DoubleCtrlGesture.cs`
+  - 使用低级键盘钩子的按下、松开事件识别两次独立的 Ctrl 轻按，过滤组合键和长按。
 - `STranslate/Services/MouseHookService.cs`
   - 在专用消息线程通过 `WH_MOUSE_LL` 监听鼠标拖选与双击选词，Hook 回调只投递事件，不执行剪贴板或 UI 操作。
 - `STranslate/Services/MouseSelectionService.cs`
@@ -61,6 +63,7 @@
 
 ### 从入口到结果：Ctrl+CC、鼠标划词、剪贴板监听
 - Ctrl+CC：`CtrlSameCHelper` 监听全局按键，500ms 内双击 `Ctrl+C` 触发 `CrosswordTranslateByCtrlSameCHandler()`。
+- 双击 Ctrl：第二次松开 Ctrl 后触发 `CrosswordTranslateCommand`，使用常规划词取词流程。快捷键设置可在关闭、Ctrl+CC 和双击 Ctrl 中切换。
 - 鼠标划词：拖选和双击选词共用同一条完成事件链路。`IsMouseSelectionTranslationEnabled` 和 `IsMouseSelectionIconEnabled` 是独立开关，任意一个开启都会维持同一个 Hook。处理优先级为增量翻译、直接翻译、悬浮图标；两者同时开启时直接翻译，不显示图标。
 - 剪贴板监听：`ClipboardMonitor` 收到 `WM_CLIPBOARDUPDATE` 后读取文本，触发 `OnClipboardTextChanged -> ExecuteTranslate()`。
 

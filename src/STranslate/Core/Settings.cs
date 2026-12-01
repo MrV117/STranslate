@@ -15,7 +15,7 @@ using System.Windows.Media.Imaging;
 
 namespace STranslate.Core;
 
-public partial class Settings : ObservableObject
+public partial class Settings : ObservableObject, IJsonOnDeserialized
 {
     private AppStorage<Settings> Storage { get; set; } = null!;
 
@@ -218,10 +218,11 @@ public partial class Settings : ObservableObject
     /// </summary>
     [ObservableProperty] public partial bool ShowPromptButton { get; set; } = true;
 
-    [ObservableProperty] public partial bool ShowScreenshotItemInNotifyIconMenu { get; set; } = false;
-    [ObservableProperty] public partial bool ShowImageTranslateItemInNotifyIconMenu { get; set; } = false;
-    [ObservableProperty] public partial bool ShowOcrItemInNotifyIconMenu { get; set; } = false;
-    [ObservableProperty] public partial bool ShowQrCodeItemInNotifyIconMenu { get; set; } = false;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool ShowScreenshotItemInNotifyIconMenu { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool ShowImageTranslateItemInNotifyIconMenu { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool ShowOcrItemInNotifyIconMenu { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool ShowQrCodeItemInNotifyIconMenu { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<TrayShortcut>? TrayShortcuts { get; set; }
 
     /// <summary>
     /// 取词时换行处理
@@ -437,6 +438,28 @@ public partial class Settings : ObservableObject
             else
                 Save();
         };
+    }
+
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if (TrayShortcuts == null)
+        {
+            var shortcuts = new List<TrayShortcut>();
+            if (ShowScreenshotItemInNotifyIconMenu)
+                shortcuts.Add(new(TrayShortcutAction.ScreenshotTranslate));
+            if (ShowImageTranslateItemInNotifyIconMenu)
+                shortcuts.Add(new(TrayShortcutAction.ImageTranslate));
+            if (ShowOcrItemInNotifyIconMenu)
+                shortcuts.Add(new(TrayShortcutAction.Ocr));
+            if (ShowQrCodeItemInNotifyIconMenu)
+                shortcuts.Add(new(TrayShortcutAction.QrCode));
+            TrayShortcuts = shortcuts;
+        }
+
+        ShowScreenshotItemInNotifyIconMenu = false;
+        ShowImageTranslateItemInNotifyIconMenu = false;
+        ShowOcrItemInNotifyIconMenu = false;
+        ShowQrCodeItemInNotifyIconMenu = false;
     }
 
     internal void Save() => Storage?.Save();

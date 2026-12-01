@@ -952,4 +952,18 @@
     <sys:String x:Key="General_TextPreprocessingRequestUnavailable">未记录请求文本</sys:String>
     <sys:String x:Key="General_TextPreprocessingSummary">仅替换发送文本，保留原文。</sys:String>
     <sys:String x:Key="General_TextPreprocessingScopeTitle">适用范围</sys:String>
+    <sys:String x:Key="Hotkey_SelectionGesture">划词翻译手势</sys:String>
+    <sys:String x:Key="Hotkey_SelectionGestureDescription">选中文字后，快速按两次 Ctrl+C 或单独连按两次 Ctrl，即可翻译选区。</sys:String>
+    <sys:String x:Key="SelectionGestureDoubleCtrl">双击 Ctrl</sys:String>
+    <sys:String x:Key="General_TrayShortcuts">托盘快捷功能</sys:String>
+    <sys:String x:Key="General_ManageTrayShortcuts">管理托盘快捷功能…</sys:String>
+    <sys:String x:Key="TrayShortcutAction">功能</sys:String>
+    <sys:String x:Key="TrayShortcutName">菜单名称（可选）</sys:String>
+    <sys:String x:Key="TrayShortcutOcrService">OCR 服务</sys:String>
+    <sys:String x:Key="TrayShortcutTranslateService">翻译服务</sys:String>
+    <sys:String x:Key="TrayShortcutFollowDefault">跟随当前默认服务</sys:String>
+    <sys:String x:Key="TrayShortcutUnavailableService">服务不可用，请重新选择。</sys:String>
+    <sys:String x:Key="TrayShortcutUnavailableMessage">「{0}」绑定的服务已不可用。请打开「管理托盘快捷功能」重新选择服务。</sys:String>
+    <sys:String x:Key="TrayShortcutMoveUp">上移</sys:String>
+    <sys:String x:Key="TrayShortcutMoveDown">下移</sys:String>
 </ResourceDictionary>

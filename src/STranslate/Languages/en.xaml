@@ -951,4 +951,18 @@
     <sys:String x:Key="General_TextPreprocessingRequestUnavailable">Request text was not recorded</sys:String>
     <sys:String x:Key="General_TextPreprocessingSummary">Replace outgoing text while keeping the original.</sys:String>
     <sys:String x:Key="General_TextPreprocessingScopeTitle">Scope</sys:String>
+    <sys:String x:Key="Hotkey_SelectionGesture">Selection translation gesture</sys:String>
+    <sys:String x:Key="Hotkey_SelectionGestureDescription">Translate selected text by pressing Ctrl+C twice or tapping Ctrl twice on its own.</sys:String>
+    <sys:String x:Key="SelectionGestureDoubleCtrl">Double-tap Ctrl</sys:String>
+    <sys:String x:Key="General_TrayShortcuts">Tray shortcuts</sys:String>
+    <sys:String x:Key="General_ManageTrayShortcuts">Manage tray shortcuts…</sys:String>
+    <sys:String x:Key="TrayShortcutAction">Action</sys:String>
+    <sys:String x:Key="TrayShortcutName">Menu label (optional)</sys:String>
+    <sys:String x:Key="TrayShortcutOcrService">OCR service</sys:String>
+    <sys:String x:Key="TrayShortcutTranslateService">Translation service</sys:String>
+    <sys:String x:Key="TrayShortcutFollowDefault">Follow current default</sys:String>
+    <sys:String x:Key="TrayShortcutUnavailableService">Service unavailable. Select another service.</sys:String>
+    <sys:String x:Key="TrayShortcutUnavailableMessage">The service bound to “{0}” is unavailable. Open Manage tray shortcuts to choose another service.</sys:String>
+    <sys:String x:Key="TrayShortcutMoveUp">Move up</sys:String>
+    <sys:String x:Key="TrayShortcutMoveDown">Move down</sys:String>
 </ResourceDictionary>

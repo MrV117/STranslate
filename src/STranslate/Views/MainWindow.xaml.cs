@@ -4,6 +4,7 @@ using STranslate.Helpers;
 using STranslate.ViewModels;
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -27,6 +28,28 @@ public partial class MainWindow : IDisposable
     private TopEdgeAutoHideController? _topEdgeAutoHide;
     private WindowShowAnimation? _showAnimation;
     private DispatcherOperation? _pendingHide;
+    private readonly List<MenuItem> _trayShortcutItems = [];
+
+    private void OnTrayMenuOpened(object sender, RoutedEventArgs e)
+    {
+        var menu = (ContextMenu)sender;
+        foreach (var item in _trayShortcutItems)
+            menu.Items.Remove(item);
+        _trayShortcutItems.Clear();
+
+        var index = menu.Items.IndexOf(ManageTrayShortcutsItem);
+        foreach (var shortcut in _settings.TrayShortcuts ?? [])
+        {
+            var item = new MenuItem
+            {
+                Header = new TextBlock { Text = _viewModel.GetTrayShortcutName(shortcut) },
+                Command = _viewModel.RunTrayShortcutCommand,
+                CommandParameter = shortcut
+            };
+            menu.Items.Insert(index++, item);
+            _trayShortcutItems.Add(item);
+        }
+    }
 
     public bool IsTopEdgeDocked => _topEdgeAutoHide?.IsDocked == true;
     public bool IsTopEdgeCollapsed => _topEdgeAutoHide?.IsCollapsed == true;

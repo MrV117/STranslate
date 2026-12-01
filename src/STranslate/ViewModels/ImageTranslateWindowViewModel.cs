@@ -86,6 +86,8 @@ public partial class ImageTranslateWindowViewModel : ObservableObject, IDisposab
 
     private readonly MainWindowViewModel _mainWindowViewModel;
     private readonly OcrService _ocrService;
+    private Service? _shortcutOcrService;
+    private Service? _shortcutTranslateService;
     private readonly TranslateService _translateService;
     private readonly TextPreprocessingService _textPreprocessingService;
     private readonly TtsService _ttsService;
@@ -188,7 +190,15 @@ public partial class ImageTranslateWindowViewModel : ObservableObject, IDisposab
             _sourceImage = Utilities.ToBitmapImage(bitmap, Settings.GetImageFormat());
             DisplayImage = _sourceImage;
 
-            var ocrSvc = _ocrService.GetImageTranslateOcrSvcOrDefault();
+            if ((_shortcutOcrService is { } shortcutOcr && !_ocrService.Services.Contains(shortcutOcr)) ||
+                (_shortcutTranslateService is { } shortcutTranslator && !_translateService.Services.Contains(shortcutTranslator)))
+            {
+                _snackbar.ShowWarning(_i18n.GetTranslation("TrayShortcutUnavailableService"));
+                return;
+            }
+
+            var shortcutTranslateService = _shortcutTranslateService;
+            var ocrSvc = _shortcutOcrService?.Plugin as IOcrPlugin ?? _ocrService.GetImageTranslateOcrSvcOrDefault();
             if (ocrSvc == null)
             {
                 Helper.PromptConfigureService(
@@ -234,7 +244,13 @@ public partial class ImageTranslateWindowViewModel : ObservableObject, IDisposab
             // 生成分段后的标注图像（显示合并后的边框）
             _annotatedImage = ImageTranslateRenderer.GenerateAnnotatedImage(_lastOcrResult, _sourceImage);
 
-            if (_translateService.ImageTranslateService?.Plugin is not ITranslatePlugin tranSvc)
+            if (shortcutTranslateService != null && !_translateService.Services.Contains(shortcutTranslateService))
+            {
+                _snackbar.ShowWarning(_i18n.GetTranslation("TrayShortcutUnavailableService"));
+                return;
+            }
+
+            if ((shortcutTranslateService ?? _translateService.ImageTranslateService)?.Plugin is not ITranslatePlugin tranSvc)
             {
                 _snackbar.ShowWarning(_i18n.GetTranslation("NoTranslateService"));
                 return;
@@ -325,7 +341,28 @@ public partial class ImageTranslateWindowViewModel : ObservableObject, IDisposab
 
     [RelayCommand]
     private Task ImTransOcrAsync(Window? window)
-        => _mainWindowViewModel.ImageTranslateInternalAsync(hideExistingWindows: window is not null);
+        => _mainWindowViewModel.ImageTranslateInternalAsync(
+            hideExistingWindows: window is not null, _shortcutOcrService, _shortcutTranslateService);
+
+    internal Task ExecuteCaptureAsync(Bitmap bitmap, Service? shortcutOcrService, Service? shortcutTranslateService)
+    {
+        if (!ExecuteCommand.CanExecute(bitmap))
+            return Task.CompletedTask;
+
+        if (_shortcutOcrService != null || shortcutOcrService != null)
+        {
+            _shortcutOcrService = shortcutOcrService;
+            RefreshSelectedOcrEngine();
+        }
+
+        if (_shortcutTranslateService != null || shortcutTranslateService != null)
+        {
+            _shortcutTranslateService = shortcutTranslateService;
+            RefreshSelectedTranslateEngine();
+        }
+
+        return ExecuteCommand.ExecuteAsync(bitmap);
+    }
 
     [RelayCommand]
     private async Task ReExecuteAsync()
@@ -551,13 +588,18 @@ public partial class ImageTranslateWindowViewModel : ObservableObject, IDisposab
     private void OnTranServicePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(TranslateService.ImageTranslateService) ||
-            _isUpdatingTranslateEngine)
+            _isUpdatingTranslateEngine || _shortcutTranslateService != null)
             return;
 
+        RefreshSelectedTranslateEngine();
+    }
+
+    private void RefreshSelectedTranslateEngine()
+    {
         _isUpdatingTranslateEngine = true;
         try
         {
-            SelectedTranslateEngine = _translateService.ImageTranslateService;
+            SelectedTranslateEngine = _shortcutTranslateService ?? _translateService.ImageTranslateService;
         }
         finally
         {
@@ -568,6 +610,16 @@ public partial class ImageTranslateWindowViewModel : ObservableObject, IDisposab
     partial void OnSelectedTranslateEngineChanged(Service? value)
     {
         if (_isUpdatingTranslateEngine) return;
+        if (_shortcutTranslateService != null)
+        {
+            if (value != null)
+            {
+                _shortcutTranslateService = value;
+                ReExecuteIfEnabled(Settings.ImageTranslateOnTranslateServiceChanged);
+            }
+            return;
+        }
+
 
         _isUpdatingTranslateEngine = true;
         try
@@ -591,9 +643,17 @@ public partial class ImageTranslateWindowViewModel : ObservableObject, IDisposab
 
     private void RefreshOcrEngines()
     {
-        OcrEngines.Clear();
-        foreach (var service in _ocrService.GetImageTranslateOcrServices())
-            OcrEngines.Add(service);
+        _isUpdatingOcrEngine = true;
+        try
+        {
+            OcrEngines.Clear();
+            foreach (var service in _ocrService.GetImageTranslateOcrServices())
+                OcrEngines.Add(service);
+        }
+        finally
+        {
+            _isUpdatingOcrEngine = false;
+        }
     }
 
     private void RefreshSelectedOcrEngine()
@@ -601,7 +661,9 @@ public partial class ImageTranslateWindowViewModel : ObservableObject, IDisposab
         _isUpdatingOcrEngine = true;
         try
         {
-            SelectedOcrEngine = _ocrService.GetImageTranslateOcrServiceOrDefault();
+            SelectedOcrEngine = _shortcutOcrService == null
+                ? _ocrService.GetImageTranslateOcrServiceOrDefault()
+                : OcrEngines.FirstOrDefault(service => service == _shortcutOcrService);
         }
         finally
         {
@@ -654,6 +716,16 @@ public partial class ImageTranslateWindowViewModel : ObservableObject, IDisposab
     {
         if (_isUpdatingOcrEngine)
             return;
+
+        if (_shortcutOcrService != null)
+        {
+            if (_ocrService.IsImageTranslateOcrService(newValue))
+            {
+                _shortcutOcrService = newValue;
+                ReExecuteIfEnabled(Settings.ImageTranslateOnOcrServiceChanged);
+            }
+            return;
+        }
 
         if (newValue == null)
         {

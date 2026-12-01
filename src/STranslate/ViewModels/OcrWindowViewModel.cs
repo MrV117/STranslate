@@ -84,6 +84,8 @@ public partial class OcrWindowViewModel : ObservableObject, IDisposable
     private const double WidthMultiplier = 2;
     private const double WidthAdjustment = 12;
     private bool _hasShownNoLocationInfoForSelectedEngine;
+    private bool _isUpdatingShortcutEngine;
+    private Service? _shortcutOcrService;
     private bool _disposed;
     private ObservableCollection<OcrWord> _ocrSelectionWords = [];
 
@@ -153,7 +155,13 @@ public partial class OcrWindowViewModel : ObservableObject, IDisposable
             _annotatedImage = _sourceImage;
             DisplayImage = _sourceImage;
 
-            var ocrSvc = _ocrService.GetActiveSvc<IOcrPlugin>();
+            if (_shortcutOcrService is { } shortcutService && !_ocrService.Services.Contains(shortcutService))
+            {
+                _snackbar.ShowWarning(_i18n.GetTranslation("TrayShortcutUnavailableService"));
+                return;
+            }
+
+            var ocrSvc = _shortcutOcrService?.Plugin as IOcrPlugin ?? _ocrService.GetActiveSvc<IOcrPlugin>();
             if (ocrSvc == null)
             {
                 Helper.PromptConfigureService(
@@ -234,7 +242,33 @@ public partial class OcrWindowViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private Task OcrAsync(Window? window)
-        => _mainWindowViewModel.OcrInternalAsync(hideExistingWindow: window is not null);
+        => _mainWindowViewModel.OcrInternalAsync(hideExistingWindow: window is not null, _shortcutOcrService);
+
+    internal Task ExecuteCaptureAsync(Bitmap bitmap, Service? shortcutOcrService)
+    {
+        if (!ExecuteCommand.CanExecute(bitmap))
+            return Task.CompletedTask;
+
+        SetShortcutOcrService(shortcutOcrService);
+        return ExecuteCommand.ExecuteAsync(bitmap);
+    }
+
+    internal void SetShortcutOcrService(Service? service)
+    {
+        if (_shortcutOcrService == null && service == null)
+            return;
+
+        _shortcutOcrService = service;
+        _isUpdatingShortcutEngine = true;
+        try
+        {
+            SelectedOcrEngine = service ?? _ocrService.Services.FirstOrDefault(candidate => candidate.IsEnabled);
+        }
+        finally
+        {
+            _isUpdatingShortcutEngine = false;
+        }
+    }
 
     public void QrCode(Bitmap bitmap)
     {
@@ -519,6 +553,9 @@ public partial class OcrWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     private void OnOcrServicePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (_shortcutOcrService != null)
+            return;
+
         if (e.PropertyName == nameof(Service.IsEnabled) && sender is Service service)
         {
             // 如果某个服务被启用，同步更新 SelectedOcrEngine
@@ -564,6 +601,19 @@ public partial class OcrWindowViewModel : ObservableObject, IDisposable
         {
             _hasShownNoLocationInfoForSelectedEngine = false;
             IsNoLocationInfoVisible = false;
+        }
+
+        if (_isUpdatingShortcutEngine)
+            return;
+
+        if (_shortcutOcrService != null)
+        {
+            if (newValue != null)
+            {
+                _shortcutOcrService = newValue;
+                ReExecuteIfEnabled(Settings.OcrOnServiceChanged);
+            }
+            return;
         }
 
         // 禁用旧的引擎

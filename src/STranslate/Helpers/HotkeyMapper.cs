@@ -35,6 +35,8 @@ public class HotkeyMapper
     private static readonly HashSet<Key> _suppressedKeys = [];
     private static readonly HashSet<Key> _pressedKeys = [];
     private static readonly Dictionary<Key, (Action OnPress, Action OnRelease)> _holdKeyActions = [];
+    private static readonly DoubleCtrlGesture _doubleCtrlGesture = new();
+    private static Action? _doubleCtrlAction;
 
     #endregion
 
@@ -224,6 +226,14 @@ public class HotkeyMapper
         }
     }
 
+    internal static void ClearHoldKey() => HoldKeyClear();
+
+    internal static void SetDoubleCtrlAction(Action? action)
+    {
+        _doubleCtrlGesture.Reset();
+        _doubleCtrlAction = action;
+    }
+
     private static void HoldKeyClearCore()
     {
         _holdKeyActions.Clear();
@@ -260,6 +270,21 @@ public class HotkeyMapper
             bool isKeyDown = message == PInvoke.WM_KEYDOWN || message == PInvoke.WM_SYSKEYDOWN;
             bool isKeyUp = message == PInvoke.WM_KEYUP || message == PInvoke.WM_SYSKEYUP;
 
+            if (_doubleCtrlAction is { } onDoubleCtrl &&
+                (isKeyDown || isKeyUp) &&
+                (kbdStruct.flags & KBDLLHOOKSTRUCT_FLAGS.LLKHF_INJECTED) == 0)
+            {
+                bool anotherKeyIsDown;
+                lock (_hookStateLock)
+                    anotherKeyIsDown = _pressedKeys.Count > (_pressedKeys.Contains(key) ? 1 : 0);
+
+                if (_doubleCtrlGesture.Observe(key, isKeyDown, anotherKeyIsDown, kbdStruct.time) &&
+                    !ShouldSkipHotkey())
+                {
+                    onDoubleCtrl();
+                }
+            }
+
             if (isKeyDown)
             {
                 bool shouldSuppress;
@@ -276,7 +301,7 @@ public class HotkeyMapper
                         : null;
                 }
 
-                var shouldSkipHotkey = ShouldSkipHotkey();
+                var shouldSkipHotkey = shouldSuppress && ShouldSkipHotkey();
 
                 if (isRepeatedKeyDown)
                 {
@@ -319,7 +344,7 @@ public class HotkeyMapper
                         : null;
                 }
 
-                var shouldSkipHotkey = ShouldSkipHotkey();
+                var shouldSkipHotkey = shouldSuppress && ShouldSkipHotkey();
 
                 // 执行按住按键的 OnRelease 操作
                 if (actions.HasValue && !shouldSkipHotkey)

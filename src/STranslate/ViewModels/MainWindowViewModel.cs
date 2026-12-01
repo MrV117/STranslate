@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using iNKORE.UI.WPF.Modern;
 using Microsoft.Extensions.Logging;
+using STranslate.Controls;
 using STranslate.Core;
 using STranslate.Helpers;
 using STranslate.Plugin;
@@ -42,6 +43,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _topmostBeforeManagedLeases;
     private bool _isApplyingManagedTopmost;
     private bool _isAdjustingWindowPositionForContent;
+    private bool _isEditingTrayShortcuts;
 
     public TranslateService TranslateService { get; }
     public OcrService OcrService { get; }
@@ -1260,13 +1262,21 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     #region OCR & Screenshot Commands
 
     [RelayCommand(IncludeCancelCommand = true)]
-    private async Task ScreenshotTranslateAsync(CancellationToken cancellationToken)
+    private Task ScreenshotTranslateAsync(CancellationToken cancellationToken)
+        => ScreenshotTranslateWithServiceAsync(null, cancellationToken);
+
+    private async Task ScreenshotTranslateWithServiceAsync(Service? shortcutOcrService, CancellationToken cancellationToken)
     {
-        var ocrPlugin = GetOcrSvcAndNotify();
+        var ocrPlugin = shortcutOcrService?.Plugin as IOcrPlugin ?? GetOcrSvcAndNotify();
         if (ocrPlugin == null)
             return;
 
         using var bitmap = await _screenshot.GetScreenshotAsync();
+        if (bitmap != null && shortcutOcrService != null && !OcrService.Services.Contains(shortcutOcrService))
+        {
+            AppMessageBox.Show(_i18n.GetTranslation("TrayShortcutUnavailableService"));
+            return;
+        }
         await ScreenshotTranslateHandlerAsync(bitmap, ocrPlugin, cancellationToken);
     }
 
@@ -1315,13 +1325,14 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task ImageTranslateAsync() => ImageTranslateInternalAsync(hideExistingWindows: true);
 
-    internal async Task ImageTranslateInternalAsync(bool hideExistingWindows)
+    internal async Task ImageTranslateInternalAsync(
+        bool hideExistingWindows, Service? shortcutOcrService = null, Service? shortcutTranslateService = null)
     {
-        var ocrPlugin = GetImageTranslateOcrSvcAndNotify();
+        var ocrPlugin = shortcutOcrService?.Plugin as IOcrPlugin ?? GetImageTranslateOcrSvcAndNotify();
         if (ocrPlugin == null)
             return;
 
-        if (TranslateService.ImageTranslateService == null)
+        if (shortcutTranslateService == null && TranslateService.ImageTranslateService == null)
         {
             Helper.PromptConfigureService(
                 _i18n.GetTranslation("ImageTranslateServiceNotFoundTitle"),
@@ -1340,11 +1351,17 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         await ExecuteWithWindowsHiddenAsync(existingWindows, async () =>
         {
             using var captureResult = await _screenshot.GetScreenshotCaptureAsync();
-            await ImageTranslateHandlerAsync(captureResult?.Bitmap, ocr, captureResult?.PhysicalBounds);
+            await OpenImageTranslationAsync(captureResult?.Bitmap, ocr, captureResult?.PhysicalBounds,
+                shortcutOcrService, shortcutTranslateService);
         });
     }
 
-    public async Task ImageTranslateHandlerAsync(Bitmap? bitmap, IOcrPlugin? ocrPlugin = default, Rectangle? physicalBounds = default)
+    public Task ImageTranslateHandlerAsync(Bitmap? bitmap, IOcrPlugin? ocrPlugin = default, Rectangle? physicalBounds = default)
+        => OpenImageTranslationAsync(bitmap, ocrPlugin, physicalBounds, null, null);
+
+    private async Task OpenImageTranslationAsync(
+        Bitmap? bitmap, IOcrPlugin? ocrPlugin, Rectangle? physicalBounds,
+        Service? shortcutOcrService, Service? shortcutTranslateService)
     {
         if (bitmap == null) return;
 
@@ -1358,7 +1375,8 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             await SingletonWindowOpener.OpenPreparedAsync<ImageTranslateCompactWindow>(window =>
             {
                 window.PlaceForCapture(physicalBounds, bitmap.Size);
-                executeTask = ((ImageTranslateWindowViewModel)window.DataContext).ExecuteCommand.ExecuteAsync(bitmap);
+                executeTask = ((ImageTranslateWindowViewModel)window.DataContext)
+                    .ExecuteCaptureAsync(bitmap, shortcutOcrService, shortcutTranslateService);
             });
 
             if (executeTask != null)
@@ -1367,15 +1385,16 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         var standaloneWindow = await SingletonWindowOpener.OpenAsync<ImageTranslateWindow>();
-        await ((ImageTranslateWindowViewModel)standaloneWindow.DataContext).ExecuteCommand.ExecuteAsync(bitmap);
+        await ((ImageTranslateWindowViewModel)standaloneWindow.DataContext)
+            .ExecuteCaptureAsync(bitmap, shortcutOcrService, shortcutTranslateService);
     }
 
     [RelayCommand]
     private Task OcrAsync() => OcrInternalAsync(hideExistingWindow: true);
 
-    internal async Task OcrInternalAsync(bool hideExistingWindow)
+    internal async Task OcrInternalAsync(bool hideExistingWindow, Service? shortcutOcrService = null)
     {
-        if (GetOcrSvcAndNotify() == null)
+        if (shortcutOcrService == null && GetOcrSvcAndNotify() == null)
             return;
 
         var existingWindow = hideExistingWindow
@@ -1384,15 +1403,17 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         await ExecuteWithWindowsHiddenAsync(existingWindow, async () =>
         {
             using var bitmap = await _screenshot.GetScreenshotAsync();
-            await OcrHandlerAsync(bitmap);
+            await OcrHandlerAsync(bitmap, shortcutOcrService);
         });
     }
 
-    public async Task OcrHandlerAsync(Bitmap? bitmap)
+    public Task OcrHandlerAsync(Bitmap? bitmap) => OcrHandlerAsync(bitmap, null);
+
+    private async Task OcrHandlerAsync(Bitmap? bitmap, Service? shortcutOcrService)
     {
         if (bitmap == null) return;
         var window = await SingletonWindowOpener.OpenAsync<OcrWindow>();
-        await ((OcrWindowViewModel)window.DataContext).ExecuteCommand.ExecuteAsync(bitmap);
+        await ((OcrWindowViewModel)window.DataContext).ExecuteCaptureAsync(bitmap, shortcutOcrService);
     }
 
     [RelayCommand]
@@ -1413,7 +1434,9 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (bitmap == null) return;
         var window = await SingletonWindowOpener.OpenAsync<OcrWindow>();
-        ((OcrWindowViewModel)window.DataContext).QrCode(bitmap);
+        var viewModel = (OcrWindowViewModel)window.DataContext;
+        viewModel.SetShortcutOcrService(null);
+        viewModel.QrCode(bitmap);
     }
 
     [RelayCommand(IncludeCancelCommand = true)]
@@ -1909,6 +1932,20 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         ExecuteTranslate(HandleCapturedText(text, TextSeparatorHandleScope.Crossword));
     }
 
+    internal void CrosswordTranslateByDoubleCtrlHandler()
+    {
+        _ = Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            if (HotkeySettings.SelectionGesture != SelectionTranslationGesture.DoubleCtrl ||
+                HotkeyExecutionGuard.ShouldSkipGlobalHotkey() ||
+                !CrosswordTranslateCommand.CanExecute(null))
+                return;
+
+            using var activation = WindowActivationContext.Push(WindowActivationMode.ForceForeground);
+            CrosswordTranslateCommand.Execute(null);
+        });
+    }
+
     public void CrosswordTranslateByCtrlSameCHandler()
     {
         _ = Application.Current.Dispatcher.InvokeAsync(() =>
@@ -2131,6 +2168,94 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         await OpenSettingsAndNavigateAsync(parameter);
     }
+
+    [RelayCommand]
+    private async Task ManageTrayShortcutsAsync()
+    {
+        var owner = await OpenSettingsInternalAsync(parameter: string.Empty);
+        await EditTrayShortcutsAsync(owner);
+    }
+
+    internal async Task EditTrayShortcutsAsync(Window owner)
+    {
+        if (_isEditingTrayShortcuts)
+            return;
+
+        _isEditingTrayShortcuts = true;
+        try
+        {
+            var dialog = new TrayShortcutsDialog(Settings, OcrService, TranslateService, _i18n);
+            if (await dialog.ShowAsync(owner) == iNKORE.UI.WPF.Modern.Controls.ContentDialogResult.Primary)
+                Settings.TrayShortcuts = dialog.GetShortcuts();
+        }
+        finally
+        {
+            _isEditingTrayShortcuts = false;
+        }
+    }
+
+    internal string GetTrayShortcutName(TrayShortcut shortcut) => shortcut.GetDisplayName(_i18n);
+
+    [RelayCommand]
+    private async Task RunTrayShortcutAsync(TrayShortcut shortcut, CancellationToken cancellationToken)
+    {
+        await Task.Delay(ContextMenuCloseAnimationDelay, cancellationToken);
+
+        Service? ocr = null;
+        Service? translate = null;
+        if (shortcut.Action != TrayShortcutAction.QrCode && !string.IsNullOrEmpty(shortcut.OcrServiceId))
+        {
+            var candidates = shortcut.Action == TrayShortcutAction.ImageTranslate
+                ? OcrService.GetImageTranslateOcrServices()
+                : OcrService.Services;
+            ocr = candidates.FirstOrDefault(service => service.ServiceID == shortcut.OcrServiceId && service.Plugin is IOcrPlugin);
+            if (ocr == null)
+            {
+                ShowUnavailableTrayShortcut(shortcut);
+                return;
+            }
+        }
+        if (shortcut.Action == TrayShortcutAction.ImageTranslate && !string.IsNullOrEmpty(shortcut.TranslateServiceId))
+        {
+            translate = TranslateService.Services.FirstOrDefault(
+                service => service.ServiceID == shortcut.TranslateServiceId && service.Plugin is ITranslatePlugin);
+            if (translate == null)
+            {
+                ShowUnavailableTrayShortcut(shortcut);
+                return;
+            }
+        }
+
+        switch (shortcut.Action)
+        {
+            case TrayShortcutAction.Ocr:
+                if (ocr == null)
+                    await OcrCommand.ExecuteAsync(null);
+                else
+                    await OcrInternalAsync(hideExistingWindow: true, ocr);
+                break;
+            case TrayShortcutAction.ImageTranslate:
+                if (ocr == null && translate == null)
+                    await ImageTranslateCommand.ExecuteAsync(null);
+                else
+                    await ImageTranslateInternalAsync(hideExistingWindows: true, ocr, translate);
+                break;
+            case TrayShortcutAction.ScreenshotTranslate:
+                if (ocr != null)
+                    await ScreenshotTranslateWithServiceAsync(ocr, cancellationToken);
+                else
+                    await ScreenshotTranslateCommand.ExecuteAsync(null);
+                break;
+            case TrayShortcutAction.QrCode:
+                await QrCodeCommand.ExecuteAsync(null);
+                break;
+        }
+    }
+
+    private void ShowUnavailableTrayShortcut(TrayShortcut shortcut)
+        => AppMessageBox.Show(
+            string.Format(_i18n.GetTranslation("TrayShortcutUnavailableMessage"), GetTrayShortcutName(shortcut)),
+            _i18n.GetTranslation("General_ManageTrayShortcuts"));
 
     internal async Task OpenSettingsAndNavigateAsync(object? parameter)
     {
